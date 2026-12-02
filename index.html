@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kartu Buru</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#111;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+#bg{position:fixed;inset:0;width:100%;height:100%;display:block}
+#world{position:fixed;inset:0;perspective:700px;overflow:hidden}
+.card{position:absolute;left:0;top:0;width:100px;height:140px;margin:-70px 0 0 -50px;transform-style:preserve-3d;will-change:transform}
+.face{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;border:3px solid var(--rc);box-shadow:0 0 14px var(--rc)}
+.back{transform:rotateY(180deg);background:repeating-linear-gradient(45deg,#2a2f5a 0 8px,#3a4190 8px 16px)}
+.back i{position:absolute;inset:38px 25px;border:3px solid #fff8;border-radius:50%}
+.face svg{width:100%;height:100%;display:block}
+.card.got{transition:transform .35s,opacity .35s;opacity:0}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.pill{background:#000a;padding:7px 12px;border-radius:20px;font-size:14px;pointer-events:auto}
+#hint{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);left:0;right:0;text-align:center;font-size:14px;pointer-events:none}
+#hint span{background:#000a;padding:6px 12px;border-radius:16px}
+#bar{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);left:0;right:0;display:flex;justify-content:center}
+button{font:inherit;color:#fff;background:#3a5bd9;border:0;border-radius:24px;padding:12px 26px;font-size:16px}
+#toast{position:fixed;top:30%;left:0;right:0;text-align:center;font-size:20px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;text-shadow:0 2px 8px #000}
+#start,#col{position:fixed;inset:0;background:#0d1226f2;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;gap:14px}
+#col{display:none;justify-content:flex-start;overflow:auto;padding-top:calc(env(safe-area-inset-top,0px) + 20px)}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;max-width:420px}
+.mini{position:relative;height:130px;opacity:.9}
+.mini .face{position:absolute;inset:0}
+.mini.lock{filter:grayscale(1) brightness(.3)}
+.mini b{position:absolute;right:4px;bottom:4px;background:#000c;border-radius:10px;padding:1px 7px;font-size:12px}
+h1{margin:0;font-size:28px}p{margin:0;max-width:320px;line-height:1.5;opacity:.85}
+</style></head><body>
+<canvas id="bg"></canvas>
+<div id="world"></div>
+<div id="hud"><div class="pill" id="cnt">Koleksi 0/12</div><div class="pill" id="open">Buka koleksi</div></div>
+<div id="hint"><span id="hintT">Putar badanmu mencari kartu</span></div>
+<div id="toast"></div>
+<div id="start">
+<h1>Kartu Buru</h1>
+<p>Putar HP ke sekelilingmu seperti memegang kamera. Dunia game ikut bergerak mengikuti HP, kartu muncul di sekitar, tap untuk menangkapnya.</p>
+<button id="go">Mulai</button>
+<p id="msg" style="font-size:13px"></p>
+</div>
+<div id="col"><h1>Koleksi</h1><div id="grid"></div><button id="close">Tutup</button></div>
+<script>
+const NAMES=["Api Kecil","Embun","Batu Karang","Petir","Daun Muda","Bayangan","Cahaya","Angin","Lava","Es Kristal","Pasir","Bintang Jatuh"];
+const RAR=[{n:"Biasa",c:"#9aa7b5",from:0,to:6,w:60},{n:"Langka",c:"#4aa8ff",from:6,to:9,w:28},{n:"Epik",c:"#c66bff",from:9,to:11,w:10},{n:"Legenda",c:"#ffc933",from:11,to:12,w:2}];
+const rarOf=i=>RAR.find(r=>i>=r.from&&i<r.to);
+const SHAPES=["50,14 60,40 88,40 66,57 74,84 50,68 26,84 34,57 12,40 40,40","50,14 82,70 50,126 18,70","","50,16 86,104 14,104","30,20 70,20 90,70 70,120 30,120 10,70","40,20 60,20 60,50 90,50 90,70 60,70 60,120 40,120 40,70 10,70 10,50 40,50"];
+function art(i){
+  const h=i*30,r=rarOf(i),s=i%6;
+  const sym=s==2?`<circle cx="50" cy="70" r="38" fill="hsl(${h},80%,62%)"/><circle cx="50" cy="70" r="20" fill="hsl(${h},60%,25%)"/>`:`<polygon points="${SHAPES[s]}" fill="hsl(${h},80%,62%)" transform="translate(0,${s==0?18:0})"/>`;
+  return `<svg viewBox="0 0 100 140"><rect width="100" height="140" fill="hsl(${h},55%,22%)"/><rect x="6" y="6" width="88" height="128" rx="6" fill="none" stroke="hsl(${h},70%,50%)" stroke-width="1.5"/>${sym}<text x="50" y="128" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${NAMES[i]}</text><text x="50" y="18" text-anchor="middle" font-size="8" fill="${r.c}">${r.n.toUpperCase()}</text></svg>`;
+}
+const $=id=>document.getElementById(id),world=$("world");
+let heading=0,pitch=0,sensor=false,cards=[],last=0,W=innerWidth,H=innerHeight;
+let col={};try{col=JSON.parse(localStorage.getItem("kartuburu")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem("kartuburu",JSON.stringify(col))}catch(e){}};
+const nd=a=>((a%360+540)%360)-180;
+const PPD=()=>W/60; // piksel per derajat (lebar pandang ~60 derajat)
+addEventListener("resize",()=>{W=innerWidth;H=innerHeight});
+
+function updCnt(){$("cnt").textContent="Koleksi "+Object.keys(col).length+"/12"}
+function toast(t,c){const e=$("toast");e.textContent=t;e.style.color=c;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,1400)}
+
+function roll(){
+  let t=RAR.reduce((a,r)=>a+r.w,0),x=Math.random()*t;
+  for(const r of RAR){if((x-=r.w)<0)return r.from+Math.floor(Math.random()*(r.to-r.from))}
+  return 0;
+}
+function spawn(){
+  if(cards.length>=5)return;
+  const idx=roll(),r=rarOf(idx);
+  const az=(heading+(Math.random()*200-100)+360)%360; // arah dunia (derajat)
+  const el=Math.random()*30-10;                      // ketinggian (derajat)
+  const d=document.createElement("div");
+  d.className="card";d.style.setProperty("--rc",r.c);
+  d.innerHTML=`<div class="face">${art(idx)}</div><div class="face back"><i></i></div>`;
+  const c={d,idx,az,el,born:performance.now(),ph:Math.random()*6,ttl:45000};
+  d.addEventListener("pointerdown",e=>{e.stopPropagation();catchCard(c)});
+  world.appendChild(d);cards.push(c);
+}
+function catchCard(c){
+  if(c.gone)return;c.gone=true;
+  col[c.idx]=(col[c.idx]||0)+1;save();updCnt();
+  const r=rarOf(c.idx);
+  toast(NAMES[c.idx]+" ("+r.n+")",r.c);
+  c.d.classList.add("got");c.d.style.transform+=" scale(1.6)";
+  setTimeout(()=>remove(c),380);
+  if(navigator.vibrate)navigator.vibrate(60);
+}
+function remove(c){c.d.remove();cards=cards.filter(x=>x!==c)}
+
+function loop(t){
+  drawBg(t);
+  const p=PPD();let nearest=null,nd0=999;
+  for(const c of cards){
+    if(c.gone)continue;
+    if(t-c.born>c.ttl){c.gone=true;remove(c);continue}
+    const dx=nd(c.az-heading),ady=Math.abs(dx);
+    if(ady<nd0){nd0=ady;nearest=dx}
+    if(ady>55){c.d.style.display="none";continue}
+    c.d.style.display="block";
+    const x=W/2+dx*p,y=H/2+(pitch-c.el)*p+Math.sin(t/700+c.ph)*6;
+    const ry=dx*2.5+Math.sin(t/900+c.ph)*6; // menyamping = gepeng, lebih jauh = terlihat belakang
+    const life=(c.ttl-(t-c.born))/1000;
+    c.d.style.opacity=life<5?(0.4+0.6*Math.abs(Math.sin(t/200))):1;
+    c.d.style.transform=`translate3d(${x}px,${y}px,0) rotateY(${ry}deg)`;
+  }
+  const h=$("hintT");
+  if(nearest===null)h.textContent="Menunggu kartu muncul...";
+  else if(nd0<=55)h.textContent="Tap kartu untuk menangkapnya";
+  else h.textContent="Kartu di sebelah "+(nearest>0?"kanan":"kiri")+", putar badanmu";
+  if(t-last>3000){last=t;spawn()}
+  requestAnimationFrame(loop);
+}
+
+function onOri(e){
+  let hd=null;
+  if(typeof e.webkitCompassHeading==="number")hd=e.webkitCompassHeading;
+  else if(e.alpha!=null)hd=(360-e.alpha)%360;
+  if(hd!=null){heading=hd;sensor=true}
+  if(e.beta!=null)pitch=Math.max(-60,Math.min(60,e.beta-90));
+}
+// Kamera game (virtual): dunia digambar real time, mengikuti arah HP
+const bg=$("bg"),g2=bg.getContext("2d");
+function fit(){const d=Math.min(devicePixelRatio||1,1.5);bg.width=W*d;bg.height=H*d;g2.setTransform(d,0,0,d,0,0)}
+fit();addEventListener("resize",fit);
+let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+const mts=[],trees=[],clouds=[];
+for(let a=0;a<360;a+=9)mts.push({a:a+rnd()*6,h:6+rnd()*14,w:12+rnd()*10,c:rnd()});
+for(let i=0;i<45;i++)trees.push({a:rnd()*360,d:rnd()});
+trees.sort((a,b)=>b.d-a.d);
+for(let i=0;i<14;i++)clouds.push({a:rnd()*360,e:12+rnd()*24,s:0.6+rnd()});
+function drawBg(t){
+  const p=PPD(),hy=H/2+pitch*p,cx=W/2;
+  let s=g2.createLinearGradient(0,hy-H,0,hy);
+  s.addColorStop(0,"#2a64c0");s.addColorStop(1,"#c4e6ff");
+  g2.fillStyle=s;g2.fillRect(0,0,W,H);
+  g2.fillStyle="rgba(255,255,255,.85)";
+  for(const c of clouds){
+    const dx=nd(c.a+t/3000-heading);if(Math.abs(dx)>50)continue;
+    const x=cx+dx*p,y=hy-c.e*p,k=c.s;
+    g2.beginPath();g2.ellipse(x,y,42*k,13*k,0,0,7);g2.ellipse(x+26*k,y+3*k,30*k,11*k,0,0,7);g2.ellipse(x-24*k,y+4*k,28*k,10*k,0,0,7);g2.fill();
+  }
+  for(const m of mts){
+    const dx=nd(m.a-heading),hw=m.w*p/2;if(Math.abs(dx)*p-hw>W/2)continue;
+    const x=cx+dx*p;
+    g2.fillStyle="hsl("+(215+m.c*20)+",25%,"+(42+m.c*12)+"%)";
+    g2.beginPath();g2.moveTo(x-hw,hy+2);g2.lineTo(x,hy-m.h*p);g2.lineTo(x+hw,hy+2);g2.fill();
+  }
+  const gr=g2.createLinearGradient(0,hy,0,hy+H);
+  gr.addColorStop(0,"#7ccb6a");gr.addColorStop(1,"#2b7339");
+  g2.fillStyle=gr;g2.fillRect(0,hy,W,H-hy+2);
+  if(hy<H){
+    g2.strokeStyle="rgba(255,255,255,.18)";g2.lineWidth=1;g2.beginPath();
+    for(let a=0;a<360;a+=15){
+      const dx=nd(a-heading);if(Math.abs(dx)>60)continue;
+      const xh=cx+dx*p,k=1+(H-hy)/140;
+      g2.moveTo(xh,hy);g2.lineTo(cx+(xh-cx)*k,H);
+    }
+    for(let i=1;i<9;i++){const y=hy+i*i*7;if(y>H)break;g2.moveTo(0,y);g2.lineTo(W,y)}
+    g2.stroke();
+  }
+  for(const tr of trees){
+    const dx=nd(tr.a-heading);if(Math.abs(dx)>45)continue;
+    const sc=0.6+(1-tr.d)*1.3,x=cx+dx*p,by=hy+8+(1-tr.d)*70;
+    g2.fillStyle="#6b4a2b";g2.fillRect(x-3*sc,by-20*sc,6*sc,20*sc);
+    g2.fillStyle="hsl("+(120+tr.a%30)+",50%,"+(26+tr.d*10)+"%)";
+    g2.beginPath();g2.moveTo(x-16*sc,by-16*sc);g2.lineTo(x,by-58*sc);g2.lineTo(x+16*sc,by-16*sc);g2.fill();
+  }
+}
+
+async function begin(){
+  const m=$("msg");
+  try{
+    if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
+      const r=await DeviceOrientationEvent.requestPermission();
+      if(r!=="granted"){m.textContent="Izin sensor ditolak oleh browser. Tutup tab ini sepenuhnya, buka lagi, lalu tap Mulai dan pilih Izinkan. Kalau tetap ditolak, halaman ini dibatasi dan file perlu dipasang di hosting sendiri.";return}
+    }
+  }catch(e){}
+  addEventListener("deviceorientationabsolute",onOri,true);
+  addEventListener("deviceorientation",e=>{if(!("ondeviceorientationabsolute" in window)||typeof e.webkitCompassHeading==="number")onOri(e);else if(e.beta!=null)pitch=Math.max(-60,Math.min(60,e.beta-90))},true);
+  for(let i=0;i<15&&!sensor;i++)await new Promise(r=>setTimeout(r,100));
+  if(!sensor){m.textContent="Sensor arah HP tidak terbaca. Buka lewat Chrome di HP, izinkan sensor gerak, lalu tap Mulai lagi.";return}
+  $("start").style.display="none";
+  spawn();requestAnimationFrame(loop);
+}
+$("go").onclick=begin;
+
+function showCol(){
+  const g=$("grid");g.innerHTML="";
+  for(let i=0;i<12;i++){
+    const r=rarOf(i),n=col[i]||0;
+    const m=document.createElement("div");m.className="mini"+(n?"":" lock");
+    m.style.setProperty("--rc",r.c);
+    m.innerHTML=`<div class="face">${art(i)}</div>${n>1?`<b>x${n}</b>`:""}`;
+    g.appendChild(m);
+  }
+  $("col").style.display="flex";
+}
+$("open").onclick=showCol;$("close").onclick=()=>$("col").style.display="none";
+updCnt();
+</script></body></html>
